@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="id">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Cynera AI — IDS & SOAR Console</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+    </head>
+    <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+        <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+            <!-- Header -->
+            <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight text-white">Cynera AI — Detection Console</h1>
+                    <p class="text-sm text-slate-400">CIC-IDS2017 Inference API • SHAP Explainability • Wazuh Alert Log</p>
+                </div>
+                <div id="health-badge" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    Checking API...
+                </div>
+            </header>
+
+            <!-- Main Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Panel Kiri: Input & Replay -->
+                <section class="lg:col-span-1 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">1. Uji Sampel Trafik</h2>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs text-slate-400">Pilih Label dari cynera.parquet</label>
+                        <select id="label-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+                            <option value="">Acak (Semua Label)</option>
+                            <option value="Benign">Benign</option>
+                            <option value="FTP-Patator">FTP-Patator</option>
+                            <option value="SSH-Patator">SSH-Patator</option>
+                            <option value="PortScan">PortScan</option>
+                        </select>
+                        <button onclick="loadSample()" class="w-full bg-slate-800 hover:bg-slate-700 text-sm font-medium py-2 rounded-lg border border-slate-700 transition">
+                            Ambil Sampel Dataset
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Source IP</label>
+                            <input id="src-ip" type="text" value="192.168.10.50" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" />
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Dest IP</label>
+                            <input id="dst-ip" type="text" value="10.0.0.10" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" />
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-slate-400">
+                        Label asli sampel: <span id="true-label" class="font-semibold text-slate-200">-</span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Fitur JSON (77 fitur)</label>
+                        <textarea id="features-json" rows="7" placeholder='Klik "Ambil Sampel Dataset" atau tempel JSON fitur...' class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-slate-300"></textarea>
+                    </div>
+
+                    <button onclick="runPredict()" id="btn-predict" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold py-2.5 rounded-lg transition">
+                        Jalankan Prediksi & SHAP
+                    </button>
+                </section>
+
+                <!-- Panel Kanan: Hasil Prediksi & SHAP -->
+                <section class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">2. Hasil Analisis AI</h2>
+
+                    <div id="result-empty" class="text-sm text-slate-500 py-10 text-center border border-dashed border-slate-800 rounded-lg">
+                        Belum ada prediksi. Ambil sampel lalu klik <b>Jalankan Prediksi & SHAP</b>.
+                    </div>
+
+                    <div id="result-panel" class="hidden space-y-5">
+                        <!-- KPI Cards -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                                <div class="text-xs text-slate-400">Prediksi</div>
+                                <div id="res-prediction" class="text-lg font-bold mt-1">-</div>
+                            </div>
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                                <div class="text-xs text-slate-400">Jenis Serangan</div>
+                                <div id="res-type" class="text-sm font-semibold mt-1.5 text-slate-200">-</div>
+                            </div>
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                                <div class="text-xs text-slate-400">Threat Score</div>
+                                <div id="res-score" class="text-lg font-bold mt-1 text-amber-400">-</div>
+                            </div>
+                            <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                                <div class="text-xs text-slate-400">Latency</div>
+                                <div id="res-latency" class="text-lg font-bold mt-1 text-cyan-400">-</div>
+                            </div>
+                        </div>
+
+                        <!-- MITRE -->
+                        <div id="mitre-box" class="hidden bg-rose-950/40 border border-rose-800/60 rounded-lg px-4 py-2.5 text-xs text-rose-200">
+                            MITRE ATT&CK: <span id="res-mitre" class="font-semibold"></span>
+                        </div>
+
+                        <!-- SHAP Top Features -->
+                        <div>
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Top Fitur Penjelas (SHAP)</h3>
+                            <div id="shap-list" class="space-y-2"></div>
+                        </div>
+
+                        <!-- Raw Alert JSON (NDJSON 1 baris untuk Wazuh) -->
+                        <details open class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                            <summary class="text-xs font-semibold text-slate-300 cursor-pointer flex items-center justify-between">
+                                <span>Alert NDJSON (1 baris untuk Wazuh & SOAR)</span>
+                                <button type="button" onclick="copyAlertLine(event)" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">
+                                    Salin Baris
+                                </button>
+                            </summary>
+                            <pre id="res-alert-json" class="mt-2 text-[11px] font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all"></pre>
+                        </details>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Log Alert Terbaru -->
+            <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">3. Riwayat Alert Log (logs/cynera_alerts.json)</h2>
+                    <button onclick="loadAlerts()" class="text-xs px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded-md border border-slate-700">
+                        Refresh Log
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-slate-400">
+                                <th class="py-2 pr-3">Waktu (UTC)</th>
+                                <th class="py-2 pr-3">Source IP</th>
+                                <th class="py-2 pr-3">Severity</th>
+                                <th class="py-2 pr-3">Jenis</th>
+                                <th class="py-2 pr-3">Score</th>
+                                <th class="py-2 pr-3">MITRE</th>
+                                <th class="py-2">Latency</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alerts-tbody" class="divide-y divide-slate-800/70"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <script>
+            const API_BASE = window.location.origin;
+            let lastAlertLine = "";
+
+            function buildWazuhCyneraAlert(d, srcIp, dstIp) {
+                const base = (d && typeof d.alert === "object" && d.alert !== null) ? d.alert : {};
+                const scoreNum = Number(d.threat_score ?? base.threat_score ?? 0);
+                const prediction = d.prediction || base.prediction || "ATTACK";
+                const attackType = d.attack_type || base.attack_type || (prediction === "BENIGN" ? "Benign" : "PortScan");
+                const severity = d.severity || base.severity || (prediction === "ATTACK" ? "critical" : "low");
+                const alertId = base.alert_id || d.alert_id || `cynera-${Date.now()}`;
+
+                return {
+                    alert_id: String(alertId),
+                    timestamp: base.timestamp || new Date().toISOString(),
+                    source: "cynera-ai",
+                    rule_id: "100501",
+                    prediction: String(prediction),
+                    attack_type: String(attackType),
+                    severity: String(severity).toLowerCase(),
+                    threat_score: Number.isFinite(scoreNum) ? Number(scoreNum.toFixed(4)) : 0,
+                    src_ip: srcIp || base.src_ip || "192.168.10.50",
+                    dst_ip: dstIp || base.dst_ip || "10.0.0.10",
+                    agent: {
+                        id: "001",
+                        name: "windows-cynera",
+                        ip: window.location.hostname || "192.168.1.186"
+                    },
+                    mitre_attack: d.mitre_attack || base.mitre_attack || null,
+                    inference_time_ms: d.inference_time_ms ?? base.inference_time_ms ?? null
+                };
+            }
+
+            function copyAlertLine(event) {
+                event.preventDefault();
+                if (!lastAlertLine) return;
+                navigator.clipboard?.writeText(lastAlertLine);
+            }
+
+            async function checkHealth() {
+                const badge = document.getElementById("health-badge");
+                try {
+                    const res = await fetch(`${API_BASE}/`);
+                    const d = await res.json();
+                    const ok = d.model_joblib_loaded;
+                    badge.textContent = ok
+                        ? `API Online • Model Ready (${d.num_features} fitur)`
+                        : `API Online • Joblib Belum Ada`;
+                    badge.className = ok
+                        ? "text-xs px-3 py-1.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700"
+                        : "text-xs px-3 py-1.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700";
+                } catch {
+                    badge.textContent = "API Offline";
+                    badge.className = "text-xs px-3 py-1.5 rounded-full bg-rose-950 text-rose-300 border border-rose-700";
+                }
+            }
+
+            async function loadSample() {
+                const label = document.getElementById("label-select").value;
+                const url = label ? `${API_BASE}/sample?label=${encodeURIComponent(label)}` : `${API_BASE}/sample`;
+                const res = await fetch(url);
+                const data = await res.json();
+                document.getElementById("true-label").textContent = data.label_asli;
+                document.getElementById("features-json").value = JSON.stringify(data.features, null, 2);
+            }
+
+            async function runPredict() {
+                const raw = document.getElementById("features-json").value.trim();
+                if (!raw) return alert("Ambil sampel atau isi JSON fitur terlebih dahulu.");
+
+                let features;
+                try {
+                    features = JSON.parse(raw);
+                } catch {
+                    return alert("Format JSON fitur tidak valid.");
+                }
+
+                const srcIp = document.getElementById("src-ip").value.trim();
+                const dstIp = document.getElementById("dst-ip").value.trim();
+
+                const btn = document.getElementById("btn-predict");
+                btn.disabled = true;
+                btn.textContent = "Memproses...";
+
+                try {
+                    const res = await fetch(`${API_BASE}/predict`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            features,
+                            source_ip: srcIp,
+                            dest_ip: dstIp,
+                            explain: true,
+                            top_n: 5,
+                            write_alert_log: true,
+                        }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok) {
+                        alert(`Error ${res.status}: ${d.detail || JSON.stringify(d)}`);
+                        return;
+                    }
+
+                    document.getElementById("result-empty").classList.add("hidden");
+                    document.getElementById("result-panel").classList.remove("hidden");
+
+                    const predEl = document.getElementById("res-prediction");
+                    predEl.textContent = d.prediction;
+                    predEl.className = d.prediction === "ATTACK"
+                        ? "text-lg font-bold mt-1 text-rose-400"
+                        : "text-lg font-bold mt-1 text-emerald-400";
+
+                    const normalizedAlert = buildWazuhCyneraAlert(d, srcIp, dstIp);
+                    lastAlertLine = JSON.stringify(normalizedAlert);
+
+                    document.getElementById("res-type").textContent = normalizedAlert.attack_type || "Normal / Benign";
+                    document.getElementById("res-score").textContent = normalizedAlert.threat_score;
+                    document.getElementById("res-latency").textContent = `${d.inference_time_ms ?? "-"} ms`;
+
+                    const mitreBox = document.getElementById("mitre-box");
+                    if (normalizedAlert.mitre_attack && normalizedAlert.mitre_attack.technique_id) {
+                        mitreBox.classList.remove("hidden");
+                        document.getElementById("res-mitre").textContent = `${normalizedAlert.mitre_attack.technique_id} — ${normalizedAlert.mitre_attack.technique_name}`;
+                    } else {
+                        mitreBox.classList.add("hidden");
+                    }
+
+                    const shapList = document.getElementById("shap-list");
+                    shapList.innerHTML = "";
+                    const feats = d.explanation?.top_features || [];
+                    const maxAbs = Math.max(...feats.map(f => Math.abs(f.shap)), 0.0001);
+                    feats.forEach(f => {
+                        const pct = Math.min(100, (Math.abs(f.shap) / maxAbs) * 100);
+                        const color = f.shap >= 0 ? "bg-rose-500" : "bg-emerald-500";
+                        const row = document.createElement("div");
+                        row.className = "text-xs";
+                        row.innerHTML = `
+                            <div class="flex justify-between mb-1">
+                                <span class="font-mono text-slate-200">${f.feature} <span class="text-slate-500">(${f.value})</span></span>
+                                <span class="${f.shap >= 0 ? "text-rose-400" : "text-emerald-400"} font-mono">${f.shap >= 0 ? "+" : ""}${f.shap}</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div class="${color} h-full" style="width:${pct}%"></div>
+                            </div>
+                        `;
+                        shapList.appendChild(row);
+                    });
+
+                    document.getElementById("res-alert-json").textContent = lastAlertLine;
+                    loadAlerts();
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = "Jalankan Prediksi & SHAP";
+                }
+            }
+
+            async function loadAlerts() {
+                const tbody = document.getElementById("alerts-tbody");
+                try {
+                    const res = await fetch(`${API_BASE}/alerts?limit=15`);
+                    const d = await res.json();
+                    tbody.innerHTML = "";
+                    if (!d.alerts || !d.alerts.length) {
+                        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-500">Belum ada alert ATTACK yang tercatat.</td></tr>`;
+                        return;
+                    }
+                    d.alerts.forEach(a => {
+                        const tr = document.createElement("tr");
+                        const sev = String(a.severity || "low").toLowerCase();
+                        const sevColor = sev === "critical" ? "text-rose-400" : sev === "high" ? "text-amber-400" : "text-yellow-300";
+                        const srcIp = a.src_ip || a.agent?.ip || "-";
+                        const score = a.threat_score ?? "-";
+                        const mitreId = a.mitre_attack?.technique_id || "-";
+                        const latency = a.inference_time_ms != null ? `${a.inference_time_ms} ms` : "-";
+                        tr.innerHTML = `
+                            <td class="py-2 pr-3 font-mono text-slate-400">${a.timestamp || "-"}</td>
+                            <td class="py-2 pr-3 font-mono">${srcIp}</td>
+                            <td class="py-2 pr-3 font-semibold uppercase ${sevColor}">${sev}</td>
+                            <td class="py-2 pr-3">${a.attack_type || a.prediction || "-"}</td>
+                            <td class="py-2 pr-3 font-mono">${score}</td>
+                            <td class="py-2 pr-3 font-mono">${mitreId}</td>
+                            <td class="py-2 font-mono text-cyan-400">${latency}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                } catch {
+                    tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Gagal memuat log alert.</td></tr>`;
+                }
+            }
+
+            checkHealth();
+            loadAlerts();
+        </script>
+    </body>
+</html>
